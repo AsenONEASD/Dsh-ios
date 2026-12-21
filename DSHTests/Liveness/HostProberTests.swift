@@ -1,0 +1,39 @@
+import XCTest
+@testable import DSH
+
+final class HostProberTests: XCTestCase {
+    private struct FixedNetwork: NetworkStatusProviding { let connected: Bool; func isConnected() async -> Bool { connected } }
+    private let lan = HostProfile(name: "Mac", connection: .lan(baseURL: URL(string: "http://192.168.1.5:3080/")!))
+    private let relay = HostProfile(name: "Mac", connection: .relay(baseURL: URL(string: "https://192.168.1.5:3443/")!, fingerprint: "FP"))
+
+    func testOfflineDeviceReturnsNoNetworkWithoutHTTP() async {
+        let http = FakeHTTPClient { _, _ in XCTFail("should not call HTTP"); return HTTPResponse(statusCode: 500, headers: [:], body: Data()) }
+        let result = await HostProber(http: http, network: FixedNetwork(connected: false)).probe(lan, credentials: nil)
+        XCTAssertEqual(result, .noNetwork)
+    }
+
+    func testLanStatusMapping() async {
+        let cases: [(Int?, HostReachability)] = [(200, .online), (401, .authRequired), (403, .forbidden)]
+        for (status, expected) in cases {
+            let http = FakeHTTPClient { _, _ in HTTPResponse(statusCode: status!, headers: [:], body: Data()) }
+            let result = await HostProber(http: http, network: FixedNetwork(connected: true)).probe(lan, credentials: nil)
+            XCTAssertEqual(result, expected)
+        }
+        let failing = FakeHTTPClient { _, _ in throw RpcError.transport("offline") }
+        let offline = await HostProber(http: failing, network: FixedNetwork(connected: true)).probe(lan, credentials: nil)
+        XCTAssertEqual(offline, .offline)
+    }
+
+    func testRelayProbeUsesPinAndHealthBody() async {
+        let http = FakeHTTPClient { request, pin in
+            XCTAssertEqual(request.url?.absoluteString, "https://192.168.1.5:3443/relay/health")
+            XCTAssertEqual(pin, "FP")
+            return HTTPResponse(statusCode: 200, headers: [:], body: Data(#"{"service":"dsh-relay","ok":true}"#.utf8))
+        }
+        let result = await HostProber(http: http, network: FixedNetwork(connected: true)).probe(relay, credentials: nil)
+        XCTAssertEqual(result, .online)
+        let mismatched = FakeHTTPClient { _, _ in throw RpcError.tlsPinMismatch }
+        let pinError = await HostProber(http: mismatched, network: FixedNetwork(connected: true)).probe(relay, credentials: nil)
+        XCTAssertEqual(pinError, .tlsPinMismatch)
+    }
+}
