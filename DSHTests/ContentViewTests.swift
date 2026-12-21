@@ -1,5 +1,5 @@
 import XCTest
-@testable import HelloIOS
+@testable import DSH
 
 final class ContentViewTests: XCTestCase {
     func testDefaultGreeting() {

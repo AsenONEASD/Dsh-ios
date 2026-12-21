@@ -46,8 +46,8 @@ jobs:
       - name: Build
         run: |
           xcodebuild build \
-            -project HelloIOS.xcodeproj \
-            -scheme HelloIOS \
+            -project DSH.xcodeproj \
+            -scheme DSH \
             -destination "platform=iOS Simulator,name=${{ steps.simulator.outputs.device }}" \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO
@@ -55,8 +55,8 @@ jobs:
       - name: Test
         run: |
           xcodebuild test \
-            -project HelloIOS.xcodeproj \
-            -scheme HelloIOS \
+            -project DSH.xcodeproj \
+            -scheme DSH \
             -destination "platform=iOS Simulator,name=${{ steps.simulator.outputs.device }}" \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO

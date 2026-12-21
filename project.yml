@@ -1,6 +1,6 @@
-name: HelloIOS
+name: DSH
 options:
-  bundleIdPrefix: com.example
+  bundleIdPrefix: com.asenoneasd
   deploymentTarget:
     iOS: "16.0"
   createIntermediateGroups: true
@@ -12,44 +12,44 @@ settings:
     CODE_SIGN_STYLE: Automatic
 
 targets:
-  HelloIOS:
+  DSH:
     type: application
     platform: iOS
     sources:
-      - HelloIOS
+      - DSH
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.helloios
-        PRODUCT_NAME: HelloIOS
+        PRODUCT_BUNDLE_IDENTIFIER: com.asenoneasd.dsh
+        PRODUCT_NAME: DSH
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_CFBundleDisplayName: HelloIOS
+        INFOPLIST_KEY_CFBundleDisplayName: DSH
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CURRENT_PROJECT_VERSION: 1
         MARKETING_VERSION: 1.0
 
-  HelloIOSTests:
+  DSHTests:
     type: bundle.unit-test
     platform: iOS
     sources:
-      - HelloIOSTests
+      - DSHTests
     dependencies:
-      - target: HelloIOS
+      - target: DSH
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.helloios.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.asenoneasd.dsh.tests
         GENERATE_INFOPLIST_FILE: YES
 
 schemes:
-  HelloIOS:
+  DSH:
     build:
       targets:
-        HelloIOS: all
-        HelloIOSTests: [test]
+        DSH: all
+        DSHTests: [test]
     test:
       targets:
-        - HelloIOSTests
+        - DSHTests
       gatherCoverageData: true

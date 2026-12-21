@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct HelloIOSApp: App {
+struct DSHApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
