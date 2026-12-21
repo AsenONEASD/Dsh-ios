@@ -22,9 +22,9 @@ final class FakeHTTPClient: HTTPClient, @unchecked Sendable {
     }
 
     func send(_ request: URLRequest, pinFingerprint: String?) async throws -> HTTPResponse {
-        lock.lock()
-        recordedCalls.append(Call(request: request, pin: pinFingerprint))
-        lock.unlock()
+        lock.withLock {
+            recordedCalls.append(Call(request: request, pin: pinFingerprint))
+        }
         return try await handler(request, pinFingerprint)
     }
 }
