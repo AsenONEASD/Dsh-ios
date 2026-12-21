@@ -28,6 +28,7 @@ final class HostProberTests: XCTestCase {
         let http = FakeHTTPClient { request, pin in
             XCTAssertEqual(request.url?.absoluteString, "https://192.168.1.5:3443/relay/health")
             XCTAssertEqual(pin, "FP")
+            XCTAssertEqual(request.timeoutInterval, 3)
             return HTTPResponse(statusCode: 200, headers: [:], body: Data(#"{"service":"dsh-relay","ok":true}"#.utf8))
         }
         let result = await HostProber(http: http, network: FixedNetwork(connected: true)).probe(relay, credentials: nil)
@@ -35,5 +36,17 @@ final class HostProberTests: XCTestCase {
         let mismatched = FakeHTTPClient { _, _ in throw RpcError.tlsPinMismatch }
         let pinError = await HostProber(http: mismatched, network: FixedNetwork(connected: true)).probe(relay, credentials: nil)
         XCTAssertEqual(pinError, .tlsPinMismatch)
+    }
+
+    func testRelayProbeWithoutFingerprintUsesDefaultCAAndHealthTimeout() async {
+        let relayNoPin = HostProfile(name: "Mac", connection: .relay(baseURL: URL(string: "https://192.168.1.5:3443/")!, fingerprint: nil))
+        let http = FakeHTTPClient { request, pin in
+            XCTAssertEqual(request.url?.path, "/relay/health")
+            XCTAssertNil(pin)
+            XCTAssertEqual(request.timeoutInterval, 3)
+            return HTTPResponse(statusCode: 200, headers: [:], body: Data(#"{"service":"dsh-relay","ok":true}"#.utf8))
+        }
+        let result = await HostProber(http: http, network: FixedNetwork(connected: true)).probe(relayNoPin, credentials: nil)
+        XCTAssertEqual(result, .online)
     }
 }

@@ -4,6 +4,7 @@ import XCTest
 final class RelayPairingClientTests: XCTestCase {
     func testHealthResolvesRedirectWithoutFollowingAutomatically() async throws {
         let http = FakeHTTPClient { request, _ in
+            XCTAssertEqual(request.timeoutInterval, 3)
             if request.url?.host == "harness.local" {
                 return HTTPResponse(statusCode: 302, headers: ["Location": "https://192.168.1.5:3443/relay/health"], body: Data())
             }
