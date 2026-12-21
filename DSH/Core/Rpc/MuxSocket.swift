@@ -29,10 +29,24 @@ final class URLSessionWebSocketMuxSocket: MuxSocket, @unchecked Sendable {
     }
 
     func send(text: String) async throws {
-        guard let webSocketTask = lock.withLock({ task }) else {
+        guard lock.withLock({ task }) != nil else {
             throw MuxError.socketClosed
         }
-        try await webSocketTask.send(.string(text))
+        try await withTaskCancellationHandler {
+            guard let webSocketTask = self.lock.withLock({ self.task }) else {
+                throw MuxError.socketClosed
+            }
+            do {
+                try await webSocketTask.send(.string(text))
+            } catch {
+                if Task.isCancelled {
+                    throw CancellationError()
+                }
+                throw error
+            }
+        } onCancel: {
+            self.cancelCurrentTask()
+        }
     }
 
     func receive() async throws -> String? {

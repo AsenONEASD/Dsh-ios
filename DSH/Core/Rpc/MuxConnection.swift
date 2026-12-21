@@ -41,13 +41,12 @@ actor MuxConnection {
         let socket = self.socket
         let url = baseURL.appendingPathComponent("api/remote.mux")
         let requestHeaders = headers()
+        let openText = try encodeOpenFrame(streamId: "1", endpoint: "$events", args: .object([:]))
 
         try await withTimeout(connectTimeout, timeoutError: .connectTimeout) {
             try await socket.connect(url: url, headers: requestHeaders)
+            try await socket.send(text: openText)
         }
-
-        let openText = try encodeOpenFrame(streamId: "1", endpoint: "$events", args: .object([:]))
-        try await socket.send(text: openText)
 
         let firstText = try await withTimeout(readyTimeout, timeoutError: .readyTimeout) {
             try await socket.receive()
@@ -68,6 +67,7 @@ actor MuxConnection {
         }
 
         let openText = try encodeOpenFrame(streamId: streamId, endpoint: endpoint, args: args)
+        let socket = self.socket
 
         var streamContinuation: AsyncThrowingStream<MuxFrame, Error>.Continuation!
         let stream = AsyncThrowingStream<MuxFrame, Error> { continuation in
@@ -76,7 +76,9 @@ actor MuxConnection {
         streams[streamId] = streamContinuation
 
         do {
-            try await socket.send(text: openText)
+            try await withTimeout(.seconds(3), timeoutError: .connectTimeout) {
+                try await socket.send(text: openText)
+            }
         } catch {
             streams.removeValue(forKey: streamId)
             streamContinuation.finish(throwing: error)
@@ -87,10 +89,16 @@ actor MuxConnection {
     }
 
     func cancelStream(streamId: String) async {
-        guard let continuation = streams.removeValue(forKey: streamId) else {
+        if let continuation = streams.removeValue(forKey: streamId) {
+            continuation.finish()
+        }
+        guard !closed, let cancelText = try? encodeCancelFrame(streamId: streamId) else {
             return
         }
-        continuation.finish()
+        let socket = self.socket
+        _ = try? await withTimeout(.seconds(3), timeoutError: .connectTimeout) {
+            try await socket.send(text: cancelText)
+        }
     }
 
     func waitUntilClosed() async {
@@ -134,8 +142,24 @@ actor MuxConnection {
     }
 
     private func route(text: String) {
-        guard let payload = try? decodeFramePayload(text),
-              let streamId = payload.streamId,
+        guard let payload = try? decodeFramePayload(text) else {
+            return
+        }
+
+        if payload.streamId == "1" {
+            switch payload.type {
+            case "end":
+                handleSocketEnd(error: nil)
+            case "error":
+                let failure = payload.error ?? RpcFailure(code: "unknown", message: "Malformed mux error frame")
+                handleSocketEnd(error: RpcError.remote(code: failure.code, message: failure.message))
+            default:
+                break
+            }
+            return
+        }
+
+        guard let streamId = payload.streamId,
               let continuation = streams[streamId] else {
             return
         }
@@ -178,6 +202,11 @@ actor MuxConnection {
         for waiter in waiters {
             waiter.resume()
         }
+
+        let socket = self.socket
+        Task.detached {
+            await socket.close()
+        }
     }
 }
 
@@ -193,13 +222,23 @@ private func decodeFramePayload(_ text: String) throws -> MuxFramePayload {
 }
 
 private func encodeOpenFrame(streamId: String, endpoint: String, args: JSONValue) throws -> String {
-    let frame = JSONValue.object([
+    try encodeJSON(.object([
         "type": .string("open"),
         "streamId": .string(streamId),
         "endpoint": .string(endpoint),
         "payload": .object(["args": args])
-    ])
-    let data = try JSONEncoder().encode(frame)
+    ]))
+}
+
+private func encodeCancelFrame(streamId: String) throws -> String {
+    try encodeJSON(.object([
+        "type": .string("cancel"),
+        "streamId": .string(streamId)
+    ]))
+}
+
+private func encodeJSON(_ value: JSONValue) throws -> String {
+    let data = try JSONEncoder().encode(value)
     guard let text = String(data: data, encoding: .utf8) else {
         throw MuxError.invalidFrame
     }

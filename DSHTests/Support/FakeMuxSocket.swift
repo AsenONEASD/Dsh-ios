@@ -10,6 +10,7 @@ final class FakeMuxSocket: MuxSocket, @unchecked Sendable {
     private let lock = NSLock()
     private var recordedConnectCalls: [ConnectCall] = []
     private var recordedSentTexts: [String] = []
+    private var sendHandler: (@Sendable (String) async throws -> Void)?
     private var queue: [String?] = []
     private var waiters: [UUID: CheckedContinuation<String?, Error>] = [:]
     private var waiterOrder: [UUID] = []
@@ -29,9 +30,17 @@ final class FakeMuxSocket: MuxSocket, @unchecked Sendable {
         }
     }
 
+    func setSendHandler(_ handler: @escaping @Sendable (String) async throws -> Void) {
+        lock.withLock { sendHandler = handler }
+    }
+
     func send(text: String) async throws {
-        lock.withLock {
+        let handler: (@Sendable (String) async throws -> Void)? = lock.withLock {
             recordedSentTexts.append(text)
+            return sendHandler
+        }
+        if let handler {
+            try await handler(text)
         }
     }
 
