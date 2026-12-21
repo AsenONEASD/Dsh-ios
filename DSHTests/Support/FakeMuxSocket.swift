@@ -86,12 +86,12 @@ final class FakeMuxSocket: MuxSocket, @unchecked Sendable {
     }
 
     func close() async {
-        let continuations: [CheckedContinuation<String?, Error>]
-        lock.lock()
-        closed = true
-        continuations = waiterOrder.compactMap { waiters.removeValue(forKey: $0) }
-        waiterOrder.removeAll()
-        lock.unlock()
+        let continuations: [CheckedContinuation<String?, Error>] = lock.withLock {
+            closed = true
+            let pending = waiterOrder.compactMap { waiters.removeValue(forKey: $0) }
+            waiterOrder.removeAll()
+            return pending
+        }
         for continuation in continuations {
             continuation.resume(returning: nil)
         }
