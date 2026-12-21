@@ -147,6 +147,7 @@ actor MuxConnection {
             }
         case "end":
             streams.removeValue(forKey: streamId)
+            continuation.yield(.end)
             continuation.finish()
         case "error":
             streams.removeValue(forKey: streamId)
