@@ -20,6 +20,14 @@ final class FakeMuxSocket: MuxSocket, @unchecked Sendable {
         lock.withLock { recordedConnectCalls }
     }
 
+    var connectedURL: URL? {
+        lock.withLock { recordedConnectCalls.last?.url }
+    }
+
+    var connectedHeaders: [String: String]? {
+        lock.withLock { recordedConnectCalls.last?.headers }
+    }
+
     var sentTexts: [String] {
         lock.withLock { recordedSentTexts }
     }
