@@ -21,7 +21,7 @@ struct RelayPairingClient: Sendable {
 
     func resolveHealth(baseURL: URL, pinFingerprint: String?) async throws -> URL {
         let healthURL = baseURL.appendingPathComponent("relay/health")
-        let response = try await http.send(URLRequest(url: healthURL), pinFingerprint: pinFingerprint)
+        let response = try await http.send(healthRequest(url: healthURL), pinFingerprint: pinFingerprint)
 
         switch response.statusCode {
         case 300..<400:
@@ -32,7 +32,7 @@ struct RelayPairingClient: Sendable {
                 throw RpcError.transport("Unexpected relay health redirect")
             }
             let resolvedHealthURL = origin.appendingPathComponent("relay/health")
-            let secondResponse = try await http.send(URLRequest(url: resolvedHealthURL), pinFingerprint: pinFingerprint)
+            let secondResponse = try await http.send(healthRequest(url: resolvedHealthURL), pinFingerprint: pinFingerprint)
             guard secondResponse.statusCode == 200, isValidHealth(secondResponse.body) else {
                 throw RpcError.transport("Relay health check failed (HTTP \(secondResponse.statusCode))")
             }
@@ -69,6 +69,12 @@ struct RelayPairingClient: Sendable {
         } catch {
             throw RpcError.invalidResponse("Invalid relay pairing response")
         }
+    }
+
+    private func healthRequest(url: URL) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 3
+        return request
     }
 
     private func headerValue(_ name: String, in headers: [String: String]) -> String? {
