@@ -1,6 +1,7 @@
 import XCTest
 @testable import DSH
 
+@MainActor
 final class ContentViewTests: XCTestCase {
     func testDefaultGreeting() {
         let view = ContentView()
