@@ -95,7 +95,7 @@ DeepSeek Harness（DSH，`deepseek-ai/deepseek-harness`）是 DeepSeek 开源的
   - **未连接时**（主机列表、App 回到前台、用户手动刷新）：对已保存主机做约 3s 短超时探测。Relay 先 `GET /relay/health`，再检查 Bearer 会话与证书 pin；局域网用轻量 HTTP 探测（GET/HEAD host 根路径或只读接口，具体探针在 M1 对 `dsh web` 实测确定）。
   - **网络区分**：`NWPathMonitor` 区分“本机无网络”和“主机不可达”，避免误报宿主离线。
   - **触发时机**：App 前台、进入主机列表、下拉刷新、配对完成；首版不做后台常驻轮询。
-  - **状态模型**：`HostReachability { unknown, checking, online(lastSeen), offline, authRequired, forbidden, tlsPinMismatch }`。
+  - **状态模型**：`HostReachability { unknown, checking, online, offline, noNetwork, authRequired, forbidden, tlsPinMismatch }`；最近在线时间存在 `HostProfile.lastSeenAt`。
 - **错误分类**：`unauthenticated` / `forbidden` / `capabilityUnavailable` / `tlsPinMismatch` / `transportFailure`，UI 给出不同处置提示。
 
 ### 5.3 协议层
@@ -115,7 +115,7 @@ DeepSeek Harness（DSH，`deepseek-ai/deepseek-harness`）是 DeepSeek 开源的
 ### 5.5 核心模型与数据层
 
 - 主要类型：`RpcRequest<Args>`、`HostProfile`（局域网/Relay 模式）、`HostReachability`、`ConnectionPhase`、`SessionSummary`、`AssistantStreamEvent`、`ToolCallCard`、`ApprovalRequest` / `UserQuestion`、`Workspace` / `AgentPreset` / `ModelCatalog`、`NewSessionDraft`、`PluginBundle` / `PluginEntry`、`InstallJob`。
-- 并发：`Transport`、`RpcClient`、`MuxConnection` 为 `actor`；UI 为 `@MainActor @Observable` Store；依赖注入 Transport 协议便于测试。
+- 并发：`Transport`、`RpcClient`、`MuxConnection` 为 `actor`；UI 为 `@MainActor ObservableObject` Store（兼容 iOS 16）；依赖注入 Transport 协议便于测试。
 - **数据层**（用户确认走“先了解项目”，本设计给出默认方案）：宿主是唯一事实来源，不建业务数据库。Keychain（`AfterFirstUnlockThisDeviceOnly`）保存 Cookie、Relay token、deviceId、证书指纹；本地仅缓存主机列表、最近会话、草稿与 UI 偏好（文件/UserDefaults）；首版不引 SwiftData。日志统一脱敏。
 
 ### 5.6 插件管理流程
