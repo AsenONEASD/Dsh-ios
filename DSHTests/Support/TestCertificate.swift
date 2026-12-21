@@ -1,0 +1,9 @@
+import Foundation
+
+enum TestCertificate {
+    static let certDERBase64 = "MIIBezCCASGgAwIBAgIUWTn4pLF9TDj8iorsTFS3nLsPragwCgYIKoZIzj0EAwIwEzERMA8GA1UEAwwIZHNoLXRlc3QwHhcNMjYxMjIxMDYwOTM4WhcNMzYxMjE4MDYwOTM4WjATMREwDwYDVQQDDAhkc2gtdGVzdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABKm5WrGwdN3j2VlOWYCN25A8Jr8jpxvo/1Coa49GHUDJmFoQVWQ9ixe9BV33I9CMfd9V+2+oW0FvPXBLCcebX5ejUzBRMB0GA1UdDgQWBBS6ik5zy57ktmtIzHeLsFi+M79/TTAfBgNVHSMEGDAWgBS6ik5zy57ktmtIzHeLsFi+M79/TTAPBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0gAMEUCIQCqYQbe7GTTNqO/iAYhCl/qlDv3h7j7gVoOArWxV1KULQIgX079eFjInMuty8myXWy3EertfMPtfF0Xj/tp+ThRtsY="
+    static let spkiDERBase64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqblasbB03ePZWU5ZgI3bkDwmvyOnG+j/UKhrj0YdQMmYWhBVZD2LF70FXfcj0Ix931X7b6hbQW89cEsJx5tflw=="
+    static let fingerprint = "5ZYNQAUNTh8KCVUV8+Fd3TZPhDdX1NTSHVeHXi7TEkg="
+    static var certDER: Data { Data(base64Encoded: certDERBase64)! }
+    static var spkiDER: Data { Data(base64Encoded: spkiDERBase64)! }
+}
