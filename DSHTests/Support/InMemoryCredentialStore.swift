@@ -1,4 +1,5 @@
 import Foundation
+@testable import DSH
 
 final class InMemoryCredentialStore: CredentialStoring, @unchecked Sendable {
     private let lock = NSLock()
