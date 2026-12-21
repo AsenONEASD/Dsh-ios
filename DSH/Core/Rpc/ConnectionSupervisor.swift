@@ -42,6 +42,7 @@ actor ConnectionSupervisor {
     }
 
     func stop() {
+        guard !stopped else { return }
         stopped = true
         loopTask?.cancel()
         loopTask = nil
@@ -84,11 +85,11 @@ actor ConnectionSupervisor {
     }
 
     private static func terminalPhase(for error: Error) -> ConnectionPhase? {
-        if error is MuxError {
+        if error is MuxError || error is URLError || error is CancellationError {
             return nil
         }
         guard let rpcError = error as? RpcError else {
-            return .failed(String(describing: error))
+            return .failed("连接失败")
         }
         switch rpcError {
         case .transport, .invalidResponse:
@@ -99,12 +100,12 @@ actor ConnectionSupervisor {
             return .forbidden
         case .tlsPinMismatch:
             return .tlsPinMismatch
-        case .capabilityUnavailable(let method):
-            return .failed("capabilityUnavailable(\(method))")
-        case .remote(let code, let message):
-            return .failed("\(code): \(message)")
+        case .capabilityUnavailable:
+            return .failed("主机不支持该操作")
+        case .remote:
+            return .failed("主机返回错误")
         case .pairingFailed:
-            return .failed("pairingFailed")
+            return .failed("配对失败")
         }
     }
 }

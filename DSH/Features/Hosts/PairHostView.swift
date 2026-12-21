@@ -56,6 +56,9 @@ struct PairHostView: View {
                     }
                 }
             }
+            .onAppear {
+                model.pairingError = nil
+            }
             .navigationTitle("添加主机")
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {

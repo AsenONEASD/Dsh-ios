@@ -116,8 +116,21 @@ final class HostListModel: ObservableObject {
                 baseURL: payload.url,
                 pinFingerprint: payload.fingerprint
             )
-            let result = try await client.pair(baseURL: baseURL, code: payload.code, deviceName: deviceName)
-            let fingerprint = result.fingerprint ?? payload.fingerprint
+            let result = try await client.pair(
+                baseURL: baseURL,
+                code: payload.code,
+                deviceName: deviceName,
+                pinFingerprint: payload.fingerprint
+            )
+            let fingerprint: String?
+            if let expected = payload.fingerprint {
+                if let returned = result.fingerprint, returned != expected {
+                    throw RpcError.tlsPinMismatch
+                }
+                fingerprint = expected
+            } else {
+                fingerprint = result.fingerprint
+            }
             let host = HostProfile(
                 name: baseURL.host ?? "DSH",
                 connection: .relay(baseURL: baseURL, fingerprint: fingerprint)
@@ -141,6 +154,7 @@ final class HostListModel: ObservableObject {
     func connect(to hostID: UUID) async {
         guard let host = hosts.first(where: { $0.id == hostID }) else { return }
         stopActiveConnection()
+        let currentGeneration = generation
         activeHostID = host.id
         do {
             guard let stored = try credentials.load(hostId: hostID),
@@ -153,8 +167,15 @@ final class HostListModel: ObservableObject {
             self.supervisor = supervisor
             let stream = supervisor.phases
             await supervisor.start()
-            let currentGeneration = generation
+            guard currentGeneration == generation else {
+                await supervisor.stop()
+                return
+            }
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                guard currentGeneration == generation else {
+                    continuation.resume()
+                    return
+                }
                 firstSettled = continuation
                 settledGeneration = currentGeneration
                 phaseTask = Task { @MainActor [weak self] in
@@ -166,6 +187,7 @@ final class HostListModel: ObservableObject {
                 }
             }
         } catch {
+            guard currentGeneration == generation else { return }
             connectionPhase = .failed("凭据读取失败")
         }
     }
@@ -195,7 +217,11 @@ final class HostListModel: ObservableObject {
                 return RelayConnector(baseURL: baseURL, token: token, socket: {
                     let delegate = PinnedSessionDelegate(expectedFingerprint: fingerprint)
                     let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
-                    return URLSessionWebSocketMuxSocket(session: session)
+                    return URLSessionWebSocketMuxSocket(
+                        session: session,
+                        pinDelegate: delegate,
+                        ownsSession: true
+                    )
                 })
             }
             return RelayConnector(baseURL: baseURL, token: token, socket: {

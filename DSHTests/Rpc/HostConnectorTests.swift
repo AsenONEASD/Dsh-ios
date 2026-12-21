@@ -25,6 +25,67 @@ final class HostConnectorTests: XCTestCase {
         XCTAssertEqual(socket.connectedHeaders?["Authorization"], "Bearer tok")
         XCTAssertNil(socket.connectedHeaders?["Cookie"])
     }
+
+    func testSupervisorStopEndsConnectorAndClosesSocket() async throws {
+        let socket = FakeMuxSocket()
+        socket.enqueue(#"{"type":"item","streamId":"1","value":{"type":"ready","clientId":"c1","host":{}}}"#)
+        let state = ConnectorRunState()
+        let connector = ObservedLanConnector(
+            baseURL: URL(string: "http://192.168.1.5:3080/")!,
+            cookieHeader: "c=1",
+            socket: socket,
+            state: state
+        )
+        let supervisor = ConnectionSupervisor(
+            connector: connector,
+            backoff: BackoffPolicy(jitter: { 1.0 }),
+            sleep: { _ in }
+        )
+        await supervisor.start()
+
+        let readyDeadline = Date().addingTimeInterval(2)
+        while !state.isReady && Date() < readyDeadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(state.isReady)
+
+        await supervisor.stop()
+
+        let finishDeadline = Date().addingTimeInterval(2)
+        while !state.isFinished && Date() < finishDeadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(state.isFinished)
+        XCTAssertGreaterThanOrEqual(socket.closeCalls, 1)
+    }
+}
+
+private struct ObservedLanConnector: HostConnector {
+    let baseURL: URL
+    let cookieHeader: String
+    let socket: FakeMuxSocket
+    let state: ConnectorRunState
+
+    func run(onReady: @escaping @Sendable (EventsHandshake) async -> Void) async throws {
+        defer { state.markFinished() }
+        let inner = LanConnector(baseURL: baseURL, cookieHeader: cookieHeader, socket: { socket })
+        try await inner.run { handshake in
+            await onReady(handshake)
+            state.markReady()
+        }
+    }
+}
+
+private final class ConnectorRunState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var ready = false
+    private var finished = false
+
+    var isReady: Bool { lock.withLock { ready } }
+    var isFinished: Bool { lock.withLock { finished } }
+
+    func markReady() { lock.withLock { ready = true } }
+    func markFinished() { lock.withLock { finished = true } }
 }
 
 private final class HandshakeBox: @unchecked Sendable {

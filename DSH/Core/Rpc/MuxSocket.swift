@@ -7,13 +7,56 @@ protocol MuxSocket: Sendable {
     func close() async
 }
 
+enum WebSocketErrorMapper {
+    static func map(error: Error, response: URLResponse?, pinDelegate: PinnedSessionDelegate?) -> Error {
+        if error is CancellationError || error is MuxError {
+            return error
+        }
+        if let pinDelegate, pinDelegate.rejectedMismatch {
+            return RpcError.tlsPinMismatch
+        }
+        if let rpcError = error as? RpcError {
+            return rpcError
+        }
+        if let http = response as? HTTPURLResponse {
+            switch http.statusCode {
+            case 401:
+                return RpcError.unauthenticated
+            case 403:
+                return RpcError.forbidden
+            default:
+                break
+            }
+        }
+        if let urlError = error as? URLError, urlError.code == .cancelled {
+            return error
+        }
+        return RpcError.transport("WebSocket connection failed")
+    }
+}
+
 final class URLSessionWebSocketMuxSocket: MuxSocket, @unchecked Sendable {
     private let session: URLSession
+    private let ownsSession: Bool
+    private let pinDelegate: PinnedSessionDelegate?
     private let lock = NSLock()
     private var task: URLSessionWebSocketTask?
+    private var sessionInvalidated = false
 
-    init(session: URLSession = .shared) {
+    init(
+        session: URLSession = .shared,
+        pinDelegate: PinnedSessionDelegate? = nil,
+        ownsSession: Bool = false
+    ) {
         self.session = session
+        self.pinDelegate = pinDelegate
+        self.ownsSession = ownsSession
+    }
+
+    deinit {
+        if ownsSession {
+            session.invalidateAndCancel()
+        }
     }
 
     func connect(url: URL, headers: [String: String]) async throws {
@@ -39,10 +82,14 @@ final class URLSessionWebSocketMuxSocket: MuxSocket, @unchecked Sendable {
             do {
                 try await webSocketTask.send(.string(text))
             } catch {
-                if Task.isCancelled {
+                if Task.isCancelled || error is CancellationError {
                     throw CancellationError()
                 }
-                throw error
+                throw WebSocketErrorMapper.map(
+                    error: error,
+                    response: webSocketTask.response,
+                    pinDelegate: self.pinDelegate
+                )
             }
         } onCancel: {
             self.cancelCurrentTask()
@@ -68,10 +115,14 @@ final class URLSessionWebSocketMuxSocket: MuxSocket, @unchecked Sendable {
                     return nil
                 }
             } catch {
-                if Task.isCancelled || webSocketTask.closeCode != .invalid {
+                if Task.isCancelled || error is CancellationError || webSocketTask.closeCode != .invalid {
                     return nil
                 }
-                throw error
+                throw WebSocketErrorMapper.map(
+                    error: error,
+                    response: webSocketTask.response,
+                    pinDelegate: self.pinDelegate
+                )
             }
         } onCancel: {
             self.cancelCurrentTask()
@@ -79,12 +130,17 @@ final class URLSessionWebSocketMuxSocket: MuxSocket, @unchecked Sendable {
     }
 
     func close() async {
-        let webSocketTask = lock.withLock { () -> URLSessionWebSocketTask? in
+        let (webSocketTask, shouldInvalidate) = lock.withLock { () -> (URLSessionWebSocketTask?, Bool) in
             let current = task
             task = nil
-            return current
+            let invalidate = ownsSession && !sessionInvalidated
+            sessionInvalidated = true
+            return (current, invalidate)
         }
         webSocketTask?.cancel(with: .goingAway, reason: nil)
+        if shouldInvalidate {
+            session.invalidateAndCancel()
+        }
     }
 
     private func cancelCurrentTask() {

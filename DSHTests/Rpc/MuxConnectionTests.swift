@@ -22,6 +22,19 @@ final class MuxConnectionTests: XCTestCase {
         socket.enqueue(#"{"type":"item","streamId":"1","value":{"type":"emit","event":"x","args":[]}}"#)
         do { _ = try await makeConnection(socket).connectAndOpenEvents(readyTimeout: .milliseconds(80)); XCTFail() }
         catch { XCTAssertEqual(error as? MuxError, .invalidFrame) }
+        XCTAssertGreaterThanOrEqual(socket.closeCalls, 1)
+    }
+
+    func testWaitUntilClosedReturnsOnCancellationAndClosesSocket() async throws {
+        let socket = FakeMuxSocket()
+        socket.enqueue(readyFrame(clientId: "cid-1", streamId: "1"))
+        let connection = makeConnection(socket)
+        _ = try await connection.connectAndOpenEvents()
+        let waiter = Task { await connection.waitUntilClosed() }
+        try await Task.sleep(for: .milliseconds(30))
+        waiter.cancel()
+        await waiter.value
+        XCTAssertGreaterThanOrEqual(socket.closeCalls, 1)
     }
 
     func testReadyTimeoutWhenNoFrameArrives() async {

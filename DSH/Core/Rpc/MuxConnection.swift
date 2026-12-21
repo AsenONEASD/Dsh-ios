@@ -43,18 +43,24 @@ actor MuxConnection {
         let requestHeaders = headers()
         let openText = try encodeOpenFrame(streamId: "1", endpoint: "$events", args: .object([:]))
 
-        try await withTimeout(connectTimeout, timeoutError: .connectTimeout) {
-            try await socket.connect(url: url, headers: requestHeaders)
-            try await socket.send(text: openText)
-        }
+        do {
+            try await withTimeout(connectTimeout, timeoutError: .connectTimeout) {
+                try await socket.connect(url: url, headers: requestHeaders)
+                try await socket.send(text: openText)
+            }
 
-        let firstText = try await withTimeout(readyTimeout, timeoutError: .readyTimeout) {
-            try await socket.receive()
-        }
-        let handshake = try parseHandshake(firstText)
+            let firstText = try await withTimeout(readyTimeout, timeoutError: .readyTimeout) {
+                try await socket.receive()
+            }
+            let handshake = try parseHandshake(firstText)
 
-        startReceiveLoop()
-        return handshake
+            startReceiveLoop()
+            return handshake
+        } catch {
+            await socket.close()
+            handleSocketEnd(error: error)
+            throw error
+        }
     }
 
     func openStream(
@@ -105,6 +111,14 @@ actor MuxConnection {
         if closed {
             return
         }
+        await withTaskCancellationHandler {
+            await waitForClose()
+        } onCancel: {
+            Task { await self.close() }
+        }
+    }
+
+    private func waitForClose() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             if closed {
                 continuation.resume()

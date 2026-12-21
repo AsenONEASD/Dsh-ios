@@ -26,8 +26,16 @@ final class RelayPairingClientTests: XCTestCase {
             XCTAssertEqual(body["name"] as? String, "iPhone")
             return HTTPResponse(statusCode: 200, headers: [:], body: Data(#"{"deviceId":"dev1","token":"tok","expiresAt":1755500000000,"fingerprint":"FP"}"#.utf8))
         }
-        let result = try await RelayPairingClient(http: http).pair(baseURL: URL(string: "https://192.168.1.5:3443")!, code: "48213977", deviceName: "iPhone")
+        let result = try await RelayPairingClient(http: http).pair(
+            baseURL: URL(string: "https://192.168.1.5:3443")!,
+            code: "48213977",
+            deviceName: "iPhone",
+            pinFingerprint: "FP"
+        )
         XCTAssertEqual(result, PairingResult(deviceId: "dev1", token: "tok", expiresAt: 1755500000000, fingerprint: "FP"))
+        let call = try XCTUnwrap(http.calls.last)
+        XCTAssertEqual(call.pin, "FP")
+        XCTAssertEqual(call.request.timeoutInterval, 10)
     }
 
     func testPair403MapsToPairingFailed() async {
@@ -37,6 +45,24 @@ final class RelayPairingClientTests: XCTestCase {
             XCTFail()
         } catch {
             XCTAssertEqual(error as? RpcError, .pairingFailed)
+        }
+    }
+
+    func testHealth401And403MapToAuthErrors() async {
+        let unauthorized = FakeHTTPClient { _, _ in HTTPResponse(statusCode: 401, headers: [:], body: Data()) }
+        do {
+            _ = try await RelayPairingClient(http: unauthorized).resolveHealth(baseURL: URL(string: "https://h/")!, pinFingerprint: "FP")
+            XCTFail()
+        } catch {
+            XCTAssertEqual(error as? RpcError, .unauthenticated)
+        }
+
+        let forbidden = FakeHTTPClient { _, _ in HTTPResponse(statusCode: 403, headers: [:], body: Data()) }
+        do {
+            _ = try await RelayPairingClient(http: forbidden).resolveHealth(baseURL: URL(string: "https://h/")!, pinFingerprint: "FP")
+            XCTFail()
+        } catch {
+            XCTAssertEqual(error as? RpcError, .forbidden)
         }
     }
 }

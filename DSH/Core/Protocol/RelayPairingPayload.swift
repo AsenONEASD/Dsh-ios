@@ -18,7 +18,7 @@ struct RelayPairingPayload: Decodable, Equatable, Sendable {
         guard payload.kind == "dsh-relay-pair" else {
             throw ValidationError.unsupportedKind(payload.kind)
         }
-        guard payload.v <= 1 else {
+        guard payload.v == 1 else {
             throw ValidationError.unsupportedVersion(payload.v)
         }
         self = payload

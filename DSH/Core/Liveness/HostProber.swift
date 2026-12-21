@@ -5,16 +5,49 @@ protocol NetworkStatusProviding: Sendable {
     func isConnected() async -> Bool
 }
 
+final class PathStatusTracker: @unchecked Sendable {
+    private let lock = NSLock()
+    private var connected: Bool?
+    private var waiters: [CheckedContinuation<Bool, Never>] = []
+
+    func waitForConnection() async -> Bool {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            let value: Bool? = lock.withLock { () -> Bool? in
+                if let current = connected {
+                    return current
+                }
+                waiters.append(continuation)
+                return nil
+            }
+            if let value {
+                continuation.resume(returning: value)
+            }
+        }
+    }
+
+    func update(connected value: Bool) {
+        let pending: [CheckedContinuation<Bool, Never>] = lock.withLock {
+            connected = value
+            let current = waiters
+            waiters.removeAll()
+            return current
+        }
+        for waiter in pending {
+            waiter.resume(returning: value)
+        }
+    }
+}
+
 final class NWPathNetworkStatus: NetworkStatusProviding, @unchecked Sendable {
     private let monitor: NWPathMonitor
     private let queue = DispatchQueue(label: "com.asenoneasd.dsh.network-status")
-    private let lock = NSLock()
-    private var connected = false
+    private let tracker = PathStatusTracker()
 
     init() {
         monitor = NWPathMonitor()
-        monitor.pathUpdateHandler = { [weak self] path in
-            self?.setConnected(path.status == .satisfied)
+        let tracker = self.tracker
+        monitor.pathUpdateHandler = { path in
+            tracker.update(connected: path.status == .satisfied)
         }
         monitor.start(queue: queue)
     }
@@ -24,11 +57,7 @@ final class NWPathNetworkStatus: NetworkStatusProviding, @unchecked Sendable {
     }
 
     func isConnected() async -> Bool {
-        lock.withLock { connected }
-    }
-
-    private func setConnected(_ value: Bool) {
-        lock.withLock { connected = value }
+        await tracker.waitForConnection()
     }
 }
 

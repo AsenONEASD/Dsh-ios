@@ -49,4 +49,28 @@ final class HostProberTests: XCTestCase {
         let result = await HostProber(http: http, network: FixedNetwork(connected: true)).probe(relayNoPin, credentials: nil)
         XCTAssertEqual(result, .online)
     }
+
+    func testRelayProbeMapsHealth401And403() async {
+        let unauthorized = FakeHTTPClient { _, _ in HTTPResponse(statusCode: 401, headers: [:], body: Data()) }
+        let authRequired = await HostProber(http: unauthorized, network: FixedNetwork(connected: true)).probe(relay, credentials: nil)
+        XCTAssertEqual(authRequired, .authRequired)
+
+        let forbidden = FakeHTTPClient { _, _ in HTTPResponse(statusCode: 403, headers: [:], body: Data()) }
+        let denied = await HostProber(http: forbidden, network: FixedNetwork(connected: true)).probe(relay, credentials: nil)
+        XCTAssertEqual(denied, .forbidden)
+    }
+
+    func testPathStatusWaitsForFirstUpdateBeforeReportingConnected() async throws {
+        let tracker = PathStatusTracker()
+        let waiting = Task { await tracker.waitForConnection() }
+        try await Task.sleep(for: .milliseconds(30))
+        tracker.update(connected: true)
+        let connected = await waiting.value
+        XCTAssertTrue(connected)
+
+        let offlineTracker = PathStatusTracker()
+        offlineTracker.update(connected: false)
+        let offline = await offlineTracker.waitForConnection()
+        XCTAssertFalse(offline)
+    }
 }

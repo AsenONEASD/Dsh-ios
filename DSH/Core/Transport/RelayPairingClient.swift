@@ -33,6 +33,7 @@ struct RelayPairingClient: Sendable {
             }
             let resolvedHealthURL = origin.appendingPathComponent("relay/health")
             let secondResponse = try await http.send(healthRequest(url: resolvedHealthURL), pinFingerprint: pinFingerprint)
+            try validateHealthStatus(secondResponse.statusCode)
             guard secondResponse.statusCode == 200, isValidHealth(secondResponse.body) else {
                 throw RpcError.transport("Relay health check failed (HTTP \(secondResponse.statusCode))")
             }
@@ -42,18 +43,28 @@ struct RelayPairingClient: Sendable {
                 throw RpcError.transport("Relay health check failed")
             }
             return normalizedBaseURL(baseURL)
+        case 401:
+            throw RpcError.unauthenticated
+        case 403:
+            throw RpcError.forbidden
         default:
             throw RpcError.transport("Relay health check failed (HTTP \(response.statusCode))")
         }
     }
 
-    func pair(baseURL: URL, code: String, deviceName: String) async throws -> PairingResult {
+    func pair(
+        baseURL: URL,
+        code: String,
+        deviceName: String,
+        pinFingerprint: String? = nil
+    ) async throws -> PairingResult {
         var request = URLRequest(url: baseURL.appendingPathComponent("relay/pair"))
         request.httpMethod = "POST"
+        request.timeoutInterval = 10
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(PairRequestBody(code: code, name: deviceName))
 
-        let response = try await http.send(request, pinFingerprint: nil)
+        let response = try await http.send(request, pinFingerprint: pinFingerprint)
         if response.statusCode == 403 {
             throw RpcError.pairingFailed
         }
@@ -75,6 +86,17 @@ struct RelayPairingClient: Sendable {
         var request = URLRequest(url: url)
         request.timeoutInterval = 3
         return request
+    }
+
+    private func validateHealthStatus(_ statusCode: Int) throws {
+        switch statusCode {
+        case 401:
+            throw RpcError.unauthenticated
+        case 403:
+            throw RpcError.forbidden
+        default:
+            break
+        }
     }
 
     private func headerValue(_ name: String, in headers: [String: String]) -> String? {

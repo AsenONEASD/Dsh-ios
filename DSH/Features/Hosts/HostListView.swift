@@ -27,8 +27,11 @@ struct HostListView: View {
                     .buttonStyle(.plain)
                 }
                 .onDelete { offsets in
-                    for index in offsets {
-                        model.removeHost(model.hosts[index].id)
+                    let ids = offsets.compactMap { index in
+                        model.hosts.indices.contains(index) ? model.hosts[index].id : nil
+                    }
+                    for id in ids {
+                        model.removeHost(id)
                     }
                 }
             }

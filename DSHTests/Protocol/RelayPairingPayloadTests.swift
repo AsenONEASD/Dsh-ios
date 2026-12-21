@@ -17,6 +17,8 @@ final class RelayPairingPayloadTests: XCTestCase {
     func testRejectsUnknownKindAndFutureVersion() {
         XCTAssertThrowsError(try RelayPairingPayload(jsonString: #"{"v":1,"kind":"other","url":"https://x","code":"1"}"#))
         XCTAssertThrowsError(try RelayPairingPayload(jsonString: #"{"v":2,"kind":"dsh-relay-pair","url":"https://x","code":"1"}"#))
+        XCTAssertThrowsError(try RelayPairingPayload(jsonString: #"{"v":0,"kind":"dsh-relay-pair","url":"https://x","code":"1"}"#))
+        XCTAssertThrowsError(try RelayPairingPayload(jsonString: #"{"v":-1,"kind":"dsh-relay-pair","url":"https://x","code":"1"}"#))
         XCTAssertThrowsError(try RelayPairingPayload(jsonString: "not json"))
     }
 }

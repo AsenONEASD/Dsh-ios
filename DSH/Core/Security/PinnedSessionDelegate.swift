@@ -17,6 +17,12 @@ final class PinnedSessionDelegate: NSObject, URLSessionDelegate, URLSessionTaskD
         super.init()
     }
 
+    func recordMismatch() {
+        lock.lock()
+        mismatch = true
+        lock.unlock()
+    }
+
     func urlSession(
         _ session: URLSession,
         didReceive challenge: URLAuthenticationChallenge,
@@ -59,9 +65,7 @@ final class PinnedSessionDelegate: NSObject, URLSessionDelegate, URLSessionTaskD
         case .acceptPinned:
             completionHandler(.useCredential, URLCredential(trust: trust))
         case .rejectMismatch:
-            lock.lock()
-            mismatch = true
-            lock.unlock()
+            recordMismatch()
             completionHandler(.cancelAuthenticationChallenge, nil)
         case .useDefault:
             completionHandler(.performDefaultHandling, nil)

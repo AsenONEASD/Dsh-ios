@@ -15,9 +15,14 @@ final class FakeMuxSocket: MuxSocket, @unchecked Sendable {
     private var waiters: [UUID: CheckedContinuation<String?, Error>] = [:]
     private var waiterOrder: [UUID] = []
     private var closed = false
+    private var closeCallCount = 0
 
     var connectCalls: [ConnectCall] {
         lock.withLock { recordedConnectCalls }
+    }
+
+    var closeCalls: Int {
+        lock.withLock { closeCallCount }
     }
 
     var connectedURL: URL? {
@@ -105,6 +110,7 @@ final class FakeMuxSocket: MuxSocket, @unchecked Sendable {
     func close() async {
         let continuations: [CheckedContinuation<String?, Error>] = lock.withLock {
             closed = true
+            closeCallCount += 1
             let pending = waiterOrder.compactMap { waiters.removeValue(forKey: $0) }
             waiterOrder.removeAll()
             return pending
