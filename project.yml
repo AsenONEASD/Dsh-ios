@@ -22,6 +22,7 @@ targets:
       properties:
         CFBundleDisplayName: DSH
         NSLocalNetworkUsageDescription: "DSH 需要访问本地网络以连接电脑上的 DeepSeek Harness。"
+        NSCameraUsageDescription: "DSH 需要使用相机扫描局域网启动链接或 Relay 配对二维码。"
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UILaunchScreen: {}
